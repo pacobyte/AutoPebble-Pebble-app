@@ -2,6 +2,12 @@
 
 This document is the durable handoff for the Pebble Time 2 port of AutoPebble. It summarizes the engineering decisions, current state, test strategy, and remaining work so future contributors do not need to reconstruct the project from dozens of commits and CI runs.
 
+## Resume checkpoint — 2026-12-03
+
+Documentation review only; no new hardware testing. The hardware-validated production baseline and post-promotion CI evidence below remain authoritative. Run #83 no longer lists downloadable artifacts, and no release is available in this fork. If a replacement PBW is needed, rebuild the documented validated commit and verify provenance; do not claim the new binary is identical solely because source matches. Resolve licensing before public distribution.
+
+The separate [typography issue #8](https://github.com/pacobyte/AutoPebble-Pebble-app/issues/8) records the completed physical Font Lab: Source Sans 3 preferred, Raster Gothic retained, integration deferred because the Android/Tasker picker is fixed and remapping existing fonts was rejected. Anti-aliasing remains an independent experiment. Do not repeat Phase A or treat font work as a port blocker. Tasker-side automation work is separate; preserve protocol compatibility. Start at the [repository dashboard](https://github.com/pacobyte/AutoPebble-Pebble-app) and its agent guidance.
+
 ## Source lineage
 
 - Original project: João Dias' `AutoPebble-Pebble-app` source.
