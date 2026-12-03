@@ -1,5 +1,26 @@
 # AutoPebble-Pebble-app
 
+## Project dashboard
+
+Reviewed 2026-12-03 (documentation only; no new hardware tests).
+
+| Work | Status / next step |
+| --- | --- |
+| Pebble Time 2 / Emery port | Hardware-validated production source on [pebble-time-2](https://github.com/pacobyte/AutoPebble-Pebble-app/tree/pebble-time-2). Read the [port handoff](https://github.com/pacobyte/AutoPebble-Pebble-app/blob/pebble-time-2/docs/pebble-time-2-port.md). No repeat physical testing required absent a relevant code change or new issue. |
+| Production PBW | Post-promotion CI run [#83](https://github.com/pacobyte/AutoPebble-Pebble-app/actions/runs/33205542980) passed; the recorded artifact is no longer listed for download. No GitHub release exists here. Rebuild from the documented validated source if recovery is needed; verify build provenance and licensing before distribution. |
+| Typography | [Issue #8](https://github.com/pacobyte/AutoPebble-Pebble-app/issues/8): standalone [Font Lab](https://github.com/pacobyte/AutoPebble-Pebble-app/tree/pt2-font-lab/experiments/pt2-font-lab) tested on PT2; Source Sans 3 preferred, integration deferred. Keep Raster Gothic and existing Tasker font choices. Anti-aliased rendering research remains open. |
+| Future enhancements | [Open issues](https://github.com/pacobyte/AutoPebble-Pebble-app/issues): touchscreen, optional sound, ActionBar icons and polish. Not blockers for the validated port. |
+
+The inherited default branch remains unchanged as an executable baseline; this README points to the maintained PT2 branch without requiring branch navigation. Historical prototype and hardware-fix branches are not current production sources. [AGENTS.md](AGENTS.md) governs future work.
+
+The watch app interoperates with the Android AutoPebble companion and Tasker. Tasker-side automations are maintained independently; preserve the existing UUID, AppMessage protocol and caller-selected font behavior. No private automation details belong here.
+
+Public distribution remains undecided: source/icon licensing was unresolved in the initial audit. Do not publish a replacement PBW or stable release without resolving that question. The currently installed app version is not inferred from CI records.
+
+## Inherited upstream README (historical context)
+
+# AutoPebble-Pebble-app
+
 This is an archive of the the AutoPebble Pebbble app's code that joaomgcd is no longer mantaining. Original https://apps.rebble.io/en_US/application/52d1e5957c0c7321a8000008?section=watchapps&dev_settings=true
 
 Additional Features/Improvements by Mediocre-Put2826:
