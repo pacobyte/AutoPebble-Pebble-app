@@ -1,0 +1,10 @@
+# Agent guidance
+
+Start with the [default-branch dashboard](https://github.com/pacobyte/AutoPebble-Pebble-app) and the [PT2 port handoff](https://github.com/pacobyte/AutoPebble-Pebble-app/blob/pebble-time-2/docs/pebble-time-2-port.md). The inherited default branch is not the PT2 production branch. Production source is on `pebble-time-2`; keep experiments isolated. Do not change default branch settings or promote unvalidated code without approval.
+
+- Preserve the existing app UUID, Android companion compatibility, AppMessage protocol, Tasker command semantics, caller-supplied font/row settings and legacy platform behavior. The watch app is separate from Tasker-side automation; coordinate cross-boundary changes explicitly.
+- Keep the hardware-validated baseline and rollback information intact. Distinguish CI success from physical acceptance. Use emulator gates and batch necessary physical tests; do not repeat accepted tests absent relevant changes.
+- Update the living port handoff and default-branch README dashboard in the same session after meaningful changes. Verify committed documentation by reading it back. Link directly to current branches, issues and actual available builds; do not make users hunt branches or imply expired artifacts are available.
+- Keep typography experiments separate. [Issue #8](https://github.com/pacobyte/AutoPebble-Pebble-app/issues/8) records the completed custom-font comparison and deferred integration. Do not replace existing system font mappings. Anti-aliasing remains experimental.
+- This repository is public. Do not commit personal automation details, credentials, private URLs, location traces or private device data. Preserve upstream attribution. Resolve source, icon and font licensing before distributing a new PBW; no public release is authorized by documentation maintenance.
+- Keep transient logs/screenshots in CI artifacts; retain durable validation evidence and provenance in the handoff. If a binary is unavailable, distinguish source reproducibility from byte-identical recovery.
