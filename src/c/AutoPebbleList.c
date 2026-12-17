@@ -20,6 +20,7 @@ AutoPebbleList * newPebbleList(){
 	item->commandPrefix = NULL;
 	item->longCommandPrefix = NULL;
 	item->keepPosition = false;
+	item->restoreIndex = (MenuIndex){ .section = 0, .row = 0 };
 	return item;
 }
 void freePebbleList(AutoPebbleList * list){
@@ -83,9 +84,9 @@ void sendLongActionToPhone(const char* text){
 	sendActionWithPrefixToPhone(getCurrentAutoPebbleList()->longCommandPrefix, text);
 }
 
-char * getLabel(int index){
+static char * getListLabel(AutoPebbleList *list, int index){
 	const char* locale_str = i18n_get_system_locale();
-	char* text = getCurrentAutoPebbleList()->labels[index];
+	char* text = list && list->labels && index >= 0 && index < list->size ? list->labels[index] : NULL;
 	if(!text){
 		if (strncmp(locale_str, "ru", 2) == 0){
 			text = "не найден";
@@ -98,20 +99,23 @@ char * getLabel(int index){
 	
 	return text;
 }
+char * getLabel(int index) {
+	return getListLabel(getCurrentAutoPebbleList(), index);
+}
 void mainMenu_select_click(struct MenuLayer *menu_layer, MenuIndex *cell_index, void *callback_context)
 {
-	AutoPebbleWindow * window = getCurrentAutoPebbleWindow();
+	AutoPebbleWindow * window = (AutoPebbleWindow *)callback_context;
 	AutoPebbleList * listScreen = getAutoPebbleList(window);
 	char* text = NULL;
 	if(listScreen->actions){	
 		text = listScreen->actions[cell_index->row];		
 	}
-	sendActionWithPrefixAndFallbackToPhone(window,listScreen->commandPrefix, text,getLabel(cell_index->row));
+	sendActionWithPrefixAndFallbackToPhone(window,listScreen->commandPrefix, text,getListLabel(listScreen, cell_index->row));
 }
 void mainMenu_select_long_click(struct MenuLayer *menu_layer, MenuIndex *cell_index, void *callback_context)
 { // Show the detail view when select is pressed.
 	
-	AutoPebbleWindow * window = getCurrentAutoPebbleWindow();
+	AutoPebbleWindow * window = (AutoPebbleWindow *)callback_context;
 	AutoPebbleList * listScreen = getAutoPebbleList(window);
 	char* text = NULL;
 	if(listScreen->longClickActions){
@@ -121,7 +125,7 @@ void mainMenu_select_long_click(struct MenuLayer *menu_layer, MenuIndex *cell_in
 			text = listScreen->actions[cell_index->row];		
 		}
 	}
-	sendActionWithPrefixAndFallbackToPhone(window,listScreen->longCommandPrefix, text,getLabel(cell_index->row));
+	sendActionWithPrefixAndFallbackToPhone(window,listScreen->longCommandPrefix, text,getListLabel(listScreen, cell_index->row));
 }
 static void handle_tick_list(struct tm *tick_time, TimeUnits units_changed) {
 	APP_LOG(APP_LOG_LEVEL_INFO, "Minute passed in List");
@@ -133,23 +137,27 @@ static void handle_tick_list(struct tm *tick_time, TimeUnits units_changed) {
 void mainMenu_draw_row(GContext *ctx, const Layer *cell_layer, MenuIndex *cell_index, void *callback_context)
 { // Adding the row number as text on the row cell.
 	//graphics_context_set_text_color(ctx, GColorElectricUltramarine); // This is important. <---- прикол разработчика / developer joke
-	char * font = getCurrentAutoPebbleWindow()->textFont;
+	AutoPebbleWindow *window = (AutoPebbleWindow *)callback_context;
+	AutoPebbleList *list = getAutoPebbleList(window);
+	char * font = window->textFont;
 	if(!font){
 		font = layer_get_bounds(cell_layer).size.w >= 180 ? FONT_KEY_GOTHIC_18 : FONT_KEY_GOTHIC_14;
 	}
-	char * strToUse =  getTimeTextIfTimeVariable(NULL, getLabel(cell_index->row),font,handle_tick_list);
+	char * strToUse =  getTimeTextIfTimeVariable(NULL, getListLabel(list, cell_index->row),font,handle_tick_list);
 	graphics_draw_text(ctx, strToUse, fonts_get_system_font(font), GRect(0,0,layer_get_frame(cell_layer).size.w,layer_get_frame(cell_layer).size.h), GTextOverflowModeTrailingEllipsis, PBL_IF_ROUND_ELSE(GTextAlignmentCenter, GTextAlignmentLeft), NULL);
 	// Just saying layer_get_frame(cell_layer) for the 4th argument doesn't work.  Probably because the GContext is relative to the cell already, but the cell_layer.frame is relative to the menulayer or the screen or something.
 }
 
 void mainMenu_draw_header(GContext *ctx, const Layer *cell_layer, uint16_t section_index, void *callback_context)
 { // Adding the header number as text on the header cell.
-	char * font = getCurrentAutoPebbleWindow()->titleFont;
+	AutoPebbleWindow *window = (AutoPebbleWindow *)callback_context;
+	AutoPebbleList *list = getAutoPebbleList(window);
+	char * font = window->titleFont;
 	if(!font){
 		font = layer_get_bounds(cell_layer).size.w >= 180 ? FONT_KEY_GOTHIC_18_BOLD : FONT_KEY_GOTHIC_14_BOLD;
 	}
 	APP_LOG(APP_LOG_LEVEL_INFO, "Drawing header");
-	char * strToUse =  getTimeTextIfTimeVariable(NULL, getCurrentAutoPebbleList()->headerText,font,handle_tick_list);
+	char * strToUse =  getTimeTextIfTimeVariable(NULL, list->headerText,font,handle_tick_list);
 	//graphics_context_set_text_color(ctx, GColorBlack); // This is important. <---- прикол разработчика / developer joke
 	graphics_draw_text(ctx, strToUse, fonts_get_system_font(font), GRect(0,0,layer_get_frame(cell_layer).size.w,layer_get_frame(cell_layer).size.h), GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
 }
@@ -159,7 +167,7 @@ int16_t mainMenu_get_header_height(struct MenuLayer *menu_layer, uint16_t sectio
 }
 int16_t mainMenu_get_cell_height(struct MenuLayer *menu_layer, MenuIndex *cell_index, void *callback_context)
 { 
-	AutoPebbleList * list = getCurrentAutoPebbleList();
+	AutoPebbleList * list = getAutoPebbleList((AutoPebbleWindow *)callback_context);
 	int16_t size = list->cellSizes[cell_index->row];
 	if(size == -1){
 		size = list->defaultCellSize;
@@ -182,14 +190,16 @@ int16_t mainMenu_get_cell_height(struct MenuLayer *menu_layer, MenuIndex *cell_i
 uint16_t mainMenu_get_num_rows_in_section(struct MenuLayer *menu_layer, uint16_t section_index, void *callback_context)
 {
 	//APP_LOG(APP_LOG_LEVEL_DEBUG, "Nr of rows: %d", getCurrentAutoPebbleList()->size);
-	return getCurrentAutoPebbleList()->size;
+	return getAutoPebbleList((AutoPebbleWindow *)callback_context)->size;
 }
 uint16_t mainMenu_get_num_sections(struct MenuLayer *menu_layer, void *callback_context)
 { 
 	return 1;
 }
 
-MenuIndex lastIndex;
+/* Retain inherited fallback only for callers that omit a screen ID. */
+static MenuIndex lastIndex;
+MenuIndex getLastListPosition(void) { return lastIndex; }
 void mainMenu_selection_changed(struct MenuLayer *menu_layer, MenuIndex new_index, MenuIndex old_index, void *callback_context)
 { 
 	lastIndex = new_index;
@@ -252,7 +262,7 @@ AutoPebbleWindow* initList(){
 	cbacks.draw_header = &mainMenu_draw_header; // Gets called to set the content of a header cell.
 	cbacks.selection_changed = &mainMenu_selection_changed;
 	cbacks.select_long_click = &mainMenu_select_long_click; // I didn't use this.
-	menu_layer_set_callbacks(mainMenu, NULL, cbacks); // I have no user data to supply to the callback functions, so 
+	menu_layer_set_callbacks(mainMenu, autoPebbleWindow, cbacks);
 	//menu_layer_set_normal_colors(menu_layer_get_layer(mainMenu), GColor background, GColor foreground);  //тут можна поменять цвет текста и выдиление меню / here you can change the color of the text and the selection of the menu
 	#ifdef PBL_COLOR
 		menu_layer_set_highlight_colors(mainMenu, GColorVividCerulean, GColorBlack); //тут можна поменять цвет текста и выдиление меню / here you can change the color of the text and the selection of the menu
@@ -265,15 +275,16 @@ AutoPebbleWindow* initList(){
 void finishList(AutoPebbleWindow* mainMenu){
 	AutoPebbleList* autoPebbleList = getAutoPebbleList(mainMenu);
 	//logString("Finishing list");
-	MenuIndex index;
-	if(autoPebbleList->keepPosition){
-		index = lastIndex;
-	}else{
-		index.section = 0;
-		index.row = 0;
+	MenuIndex index = { .section = 0, .row = 0 };
+	if (autoPebbleList->keepPosition) {
+		index.row = autoPebbleList->restoreIndex.row;
 	}
-	menu_layer_set_selected_index(autoPebbleList->menuLayer, index, MenuRowAlignTop, true);
+	/* Reload the completed list before selecting; clamp if rows disappeared. */
 	menu_layer_reload_data(autoPebbleList->menuLayer);
+	if (autoPebbleList->size) {
+		if (index.row >= autoPebbleList->size) index.row = autoPebbleList->size - 1;
+		menu_layer_set_selected_index(autoPebbleList->menuLayer, index, MenuRowAlignTop, false);
+	}
 }
 void handleList(DictionaryIterator *received, void *context, AutoPebbleWindow* window){
 	AutoPebbleList * autoPebbleList = getAutoPebbleList(window);
