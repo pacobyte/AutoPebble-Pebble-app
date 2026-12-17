@@ -140,6 +140,12 @@ void in_received_handler(DictionaryIterator *received, void *context) {
 		Tuple *commandFullScreen = dict_find(received, PEBBLE_WINDOW_FULLSCREEN);
 		Tuple *commandBatteryPrefix = dict_find(received, PEBBLE_COMMAND_BATTERY_PREFIX);
 		
+		MenuIndex restoreIndex = { .section = 0, .row = 0 };
+		if (newCommand && commandType == PEBBLE_SCREEN_TYPE_LIST) {
+			restoreIndex = commandScreenId
+				? getListPositionForScreen(commandScreenId->value->int32)
+				: getLastListPosition();
+		}
 		if(firstWindow){
 			window_stack_pop_all(false);
 			firstWindow = false;
@@ -172,6 +178,7 @@ void in_received_handler(DictionaryIterator *received, void *context) {
 		{ 
 			if(newCommand){
 				autoPebbleWindow = initList();
+				((AutoPebbleList *)getAutoPebbleItem(autoPebbleWindow))->restoreIndex = restoreIndex;
 			}
 			
 		}else if(commandType == PEBBLE_SCREEN_TYPE_QUICK_SCREEN)
