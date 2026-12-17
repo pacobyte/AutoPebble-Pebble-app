@@ -30,6 +30,8 @@ AutoPebbleWindow * newPebbleWindow(){
 }
 void freePebbleWindow(AutoPebbleWindow * window){
 	if(window){
+		invalidateIncomingWindow(window);
+		invalidatePendingBackWindow(window->window);
 		if(window->type==PEBBLE_SCREEN_TYPE_LIST){
 			freePebbleList((AutoPebbleList*)window->windowData);
 		}else if(window->type==PEBBLE_SCREEN_TYPE_QUICK_SCREEN){
