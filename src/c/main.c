@@ -48,7 +48,7 @@ void vibrate(char * vibrationPattern){
 }
 void out_sent_handler(DictionaryIterator *sent, void *context) {
 	/* Startup is not a button click. Only a phone-command ACK can consume
-	 * a pending Back request; the original window must still be on top. */
+	 * a pending Back request; only its original window may be removed. */
 	if (!sent || !dict_find(sent, PEBBLE_PHONE_COMMAND)) return;
 	Window *pending = takePendingBackWindow();
 	char buffer[PERSIST_STRING_MAX_LENGTH];
@@ -56,8 +56,14 @@ void out_sent_handler(DictionaryIterator *sent, void *context) {
 		persist_read_string(PEBBLE_SET_VIBRATION_ON_CLICK, buffer, PERSIST_STRING_MAX_LENGTH);
 		vibrate(buffer);
 	}
-	if(pending && window_stack_get_top_window() == pending){
-		window_stack_pop(true);
+	if (pending && window_stack_contains_window(pending)) {
+		/* The phone may already have delivered a refreshed parent screen.
+		 * Remove the originating screen, not whichever screen is now on top. */
+		if (window_stack_get_top_window() == pending) {
+			window_stack_pop(true);
+		} else {
+			window_stack_remove(pending, false);
+		}
 	}
 }
 int16_t light = 0;
