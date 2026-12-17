@@ -192,6 +192,74 @@ done:
   else APP_LOG(APP_LOG_LEVEL_ERROR, "CI_LIFECYCLE_FAIL");
 }
 
+/* Use real protocol dictionaries, with RememberPosition in the final packet. */
+static void demo_position_list(int32_t id, bool remember, uint16_t rows) {
+  uint8_t bytes[256];
+  DictionaryIterator writer, reader;
+  dict_write_begin(&writer, bytes, sizeof(bytes));
+  dict_write_int16(&writer, PEBBLE_SCREEN_TYPE, PEBBLE_SCREEN_TYPE_LIST);
+  dict_write_int32(&writer, PEBBLE_SCREEN_ID, id);
+  dict_write_cstring(&writer, PEBBLE_COMMAND_HEADER, "Selection test");
+  dict_write_cstring(&writer, 0, "First row");
+  uint32_t size = dict_write_end(&writer);
+  dict_read_begin_from_buffer(&reader, bytes, size);
+  in_received_handler(&reader, NULL);
+  dict_write_begin(&writer, bytes, sizeof(bytes));
+  if (rows > 1) dict_write_cstring(&writer, 1, "Second row");
+  if (rows > 2) dict_write_cstring(&writer, 2, "Third row");
+  dict_write_int16(&writer, PEBBLE_COMMAND_SIZE, rows);
+  if (remember) dict_write_uint8(&writer, PEBBLE_KEEP_LIST_POSITION, 1);
+  dict_write_uint8(&writer, PEBBLE_COMMAND_END, 1);
+  size = dict_write_end(&writer);
+  dict_read_begin_from_buffer(&reader, bytes, size);
+  in_received_handler(&reader, NULL);
+}
+
+static uint16_t demo_selected_row(void) {
+  AutoPebbleWindow *window = getCurrentAutoPebbleWindow();
+  if (!window || window->type != PEBBLE_SCREEN_TYPE_LIST) return UINT16_MAX;
+  AutoPebbleList *list = (AutoPebbleList *)getAutoPebbleItem(window);
+  return menu_layer_get_selected_index(list->menuLayer).row;
+}
+
+static void demo_select_row(uint16_t row) {
+  AutoPebbleList *list = getCurrentAutoPebbleList();
+  menu_layer_set_selected_index(list->menuLayer, (MenuIndex){.section=0, .row=row}, MenuRowAlignTop, false);
+}
+
+static void demo_selection(void *context) {
+  bool ok = true;
+  /* A refreshed list must not inherit row 2 from another list. */
+  demo_position_list(82001, false, 3);
+  ok = ok && demo_selected_row() == 0;
+  demo_position_list(82002, false, 3);
+  demo_select_row(2);
+  ok = ok && demo_selected_row() == 2;
+  demo_position_list(82001, true, 3);
+  ok = ok && demo_selected_row() == 0;
+
+  /* Nonzero selection must also survive replacement under a Quick Screen. */
+  demo_select_row(1);
+  ok = ok && demo_selected_row() == 1;
+  AutoPebbleWindow *quick = initQuickScreen();
+  demo_position_list(82001, true, 3);
+  ok = ok && demo_selected_row() == 1;
+  window_stack_remove(quick->window, false);
+  ok = ok && demo_selected_row() == 1;
+
+  /* A shortened menu clamps a saved row; fresh entry explicitly resets. */
+  demo_select_row(2);
+  demo_position_list(82001, true, 2);
+  ok = ok && demo_selected_row() == 1;
+  demo_position_list(82001, false, 3);
+  ok = ok && demo_selected_row() == 0;
+  demo_select_row(2);
+  demo_position_list(82003, true, 3);
+  ok = ok && demo_selected_row() == 0;
+  if (ok) APP_LOG(APP_LOG_LEVEL_INFO, "CI_SELECTION_PASS");
+  else APP_LOG(APP_LOG_LEVEL_ERROR, "CI_SELECTION_FAIL");
+}
+
 int main(void) {
   Window *keeper = window_create();
   window_stack_push(keeper, false);
@@ -210,6 +278,7 @@ int main(void) {
   app_timer_register(42000, demo_show_text_screen, NULL);
   app_timer_register(52000, demo_show_list_screen, NULL);
   app_timer_register(57000, demo_lifecycle, NULL);
+  app_timer_register(59500, demo_selection, NULL);
 
   app_event_loop();
   window_destroy(keeper);
