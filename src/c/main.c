@@ -6,13 +6,7 @@ void getLastCommandsFromPhone(){
 	sendCommandToPhone(PEBBLE_GET_LAST_LIST_COMMAND, "get");
 }
 void signalAppStarted(){
-	DictionaryIterator *iter;
- 	app_message_outbox_begin(&iter);
-	/*Tuplet value1 = TupletInteger(PEBBLE_WATCH_APP_VERSION, (uint8_t)1);
- 	dict_write_tuplet(iter, &value1);*/
-	Tuplet value = TupletInteger(PEBBLE_SIGNAL_APP_START_COMMAND, (uint8_t)0x7e);
- 	dict_write_tuplet(iter, &value);
-	app_message_outbox_send();
+	 sendIntCommandToPhone(PEBBLE_SIGNAL_APP_START_COMMAND, 0x7e);
 }
 // hex+2*0 is the string "0",
 // hex+2*1 is the string "1",
@@ -22,9 +16,12 @@ void signalAppStarted(){
 
 
 
- void out_failed_handler(DictionaryIterator *failed, AppMessageResult reason, void *context) {
-   // outgoing message failed
- }
+void out_failed_handler(DictionaryIterator *failed, AppMessageResult reason, void *context) {
+	APP_LOG(APP_LOG_LEVEL_WARNING, "AppMessage outbox failed: %d", (int)reason);
+	if (failed && dict_find(failed, PEBBLE_PHONE_COMMAND)) {
+		clearPendingBackWindow();
+	}
+}
 enum {
 	AKEY_NUMBER,
 	AKEY_TEXT,
@@ -50,41 +47,59 @@ void vibrate(char * vibrationPattern){
 	app_timer_register(2000, subscribe_tap_delayed, NULL);
 }
 void out_sent_handler(DictionaryIterator *sent, void *context) {
-	
-	//vibes_short_pulse();
-	
+	/* Startup is not a button click. Only a phone-command ACK can consume
+	 * a pending Back request; the original window must still be on top. */
+	if (!sent || !dict_find(sent, PEBBLE_PHONE_COMMAND)) return;
+	Window *pending = takePendingBackWindow();
 	char buffer[PERSIST_STRING_MAX_LENGTH];
 	if(persist_exists(PEBBLE_SET_VIBRATION_ON_CLICK)){
-		persist_read_string(PEBBLE_SET_VIBRATION_ON_CLICK, buffer, PERSIST_STRING_MAX_LENGTH);	
-		
-		//APP_LOG(APP_LOG_LEVEL_DEBUG,"Got persisted vibration on click: %s",buffer);
+		persist_read_string(PEBBLE_SET_VIBRATION_ON_CLICK, buffer, PERSIST_STRING_MAX_LENGTH);
 		vibrate(buffer);
 	}
-	if(getShouldPopWindowAfterCommand()){		
+	if(pending && window_stack_get_top_window() == pending){
 		window_stack_pop(true);
-		setShouldPopWindowAfterCommand(false);
 	}
-	
- }
+}
 int16_t light = 0;
 bool newCommand = true;
-AutoPebbleWindow  * autoPebbleWindow = NULL;
+static AutoPebbleWindow *autoPebbleWindow = NULL;
+static bool receivingCommand = false;
 uint16_t commandType = 0;
 bool firstWindow = true;
 bool doNotDisturb = false;
+static void resetIncomingCommand(void) {
+	autoPebbleWindow = NULL;
+	receivingCommand = false;
+}
+
+void invalidateIncomingWindow(AutoPebbleWindow *window) {
+	if (window && autoPebbleWindow == window) {
+		APP_LOG(APP_LOG_LEVEL_INFO, "AppMessage receive target closed before completion");
+		resetIncomingCommand();
+	}
+}
+
 void in_received_handler(DictionaryIterator *received, void *context) {
 	
 	Tuple *individualCommandTuple = dict_find(received, PEBBLE_SCREEN_TYPE);
 	if(individualCommandTuple){
+		if (receivingCommand) APP_LOG(APP_LOG_LEVEL_WARNING, "AppMessage new command supersedes unfinished command");
+		resetIncomingCommand();
+		receivingCommand = true;
 		newCommand = true;
 		commandType = individualCommandTuple->value->int16;
 		APP_LOG(APP_LOG_LEVEL_DEBUG, "Changing command type to %d", individualCommandTuple->value->int16);		 
 	}else{		 
 		newCommand = false;
+		if (!receivingCommand) {
+			APP_LOG(APP_LOG_LEVEL_INFO, "AppMessage orphan continuation ignored");
+			return;
+		}
 	}
 	Tuple *commandScreenId = dict_find(received, PEBBLE_SCREEN_ID);
 	AutoPebbleWindow * current = getCurrentAutoPebbleWindow();
 	
+	if(newCommand) doNotDisturb = false;
 	if(newCommand &&  current){
 		if(commandScreenId && current->id == commandScreenId->value->int32){
 			//logString("Ids match, setting do not disturb to false");
@@ -95,7 +110,7 @@ void in_received_handler(DictionaryIterator *received, void *context) {
 		}
 	}
 	if(doNotDisturb){
-		//logString("DO NOT DISTURB!!!");		
+		resetIncomingCommand();
 	}else{
 		Tuple *commandEndedTuple = dict_find(received, PEBBLE_COMMAND_END);
 		Tuple *commandClearHistory = dict_find(received, PEBBLE_COMMAND_CLEAR_HISTORY);
@@ -130,8 +145,8 @@ void in_received_handler(DictionaryIterator *received, void *context) {
 		if(commandClearHistory){		 
 			if(commandClearHistory->value->int16 == HISTORY_REPLACE){
 				logString("Popping window");
+				/* The window unload handler already removes its history entry. */
 				window_stack_pop(false);
-				popAutoPebbleWindow();
 			}else if(commandClearHistory->value->int16 == HISTORY_CLEAR){	
 				logString("Clearing history");		 
 				window_stack_pop_all(false);
@@ -180,6 +195,17 @@ void in_received_handler(DictionaryIterator *received, void *context) {
 			}
 		}
 		
+		if (commandType == PEBBLE_SCREEN_TYPE_SETTINGS) {
+			if (commandEnded) resetIncomingCommand();
+			return;
+		}
+		/* History removal or Back may have invalidated the assembly target.
+		 * Never apply remaining packets to a different or freed screen. */
+		if (!receivingCommand || !autoPebbleWindow) {
+			APP_LOG(APP_LOG_LEVEL_WARNING, "AppMessage missing screen target");
+			resetIncomingCommand();
+			return;
+		}
 		if(commandX){			
 			autoPebbleWindow->xCommand = setString(autoPebbleWindow->xCommand, commandX->value->cstring);
 		}
@@ -272,15 +298,17 @@ void in_received_handler(DictionaryIterator *received, void *context) {
 				light = 0;
 			}
 			doNotDisturb = false;
+			resetIncomingCommand();
 		}
 	}
 	
 	//app_comm_set_sniff_interval(SNIFF_INTERVAL_REDUCED);
 	//app_comm_set_sniff_interval(SNIFF_INTERVAL_NORMAL); 
 }
- void in_dropped_handler(AppMessageResult reason, void *context) {
-   // incoming message dropped
- }
+void in_dropped_handler(AppMessageResult reason, void *context) {
+	APP_LOG(APP_LOG_LEVEL_WARNING, "AppMessage inbox dropped: %d", (int)reason);
+	resetIncomingCommand();
+}
 // Currently, however, MenuLayerCallbacks is a struct and the menu_layer_set_callbacks does not take a pointer to this struct as an argument.
 // Instead, it takes the struct itself.  In C structs are passed by value and returned by value, so this would work fine if it were not long-lived.  The struct's data would be copied anyway.
 void handle_back_click(ClickRecognizerRef recognizer, void *context){
@@ -300,9 +328,7 @@ void detailUnload(Window* win)
         text_layer_destroy(tutorialText);
         window_destroy(win);
 }
-void init_delayed(){	
-	app_message_register_outbox_sent(out_sent_handler);
-}
+
 void showTutorial(void * windowVoid){
 	const char* locale_str = i18n_get_system_locale();
 	Window * window = (Window*)windowVoid;
@@ -327,6 +353,8 @@ void showTutorial(void * windowVoid){
 void bluetooth_connection_callback(bool connected) {
 	APP_LOG(APP_LOG_LEVEL_INFO, "bluetooth connected=%d", (int) connected);
 	if(!connected){
+		resetIncomingCommand();
+		clearPendingBackWindow();
 		window_stack_pop_all(false);
 	}
 }
@@ -362,12 +390,13 @@ void init(void)
 	app_message_register_inbox_received(in_received_handler);
 	app_message_register_inbox_dropped(in_dropped_handler);
 	app_message_register_outbox_failed(out_failed_handler);
-	const uint32_t inbound_size = 64;
-	const uint32_t outbound_size = 64;
-	app_message_open(app_message_inbox_size_maximum(), app_message_outbox_size_maximum());
+	app_message_register_outbox_sent(out_sent_handler);
+	AppMessageResult result = app_message_open(app_message_inbox_size_maximum(), app_message_outbox_size_maximum());
+	if (result != APP_MSG_OK) {
+		APP_LOG(APP_LOG_LEVEL_ERROR, "AppMessage open failed: %d", (int)result);
+	}
 	
 	
-	app_timer_register(2000, init_delayed, NULL);
 	accel_tap_service_subscribe(handle_tap);
 	battery_state_service_subscribe(&handle_battery);
 	bluetooth_connection_service_subscribe(bluetooth_connection_callback);
