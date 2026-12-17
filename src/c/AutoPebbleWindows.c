@@ -269,6 +269,22 @@ void removeAutoPebbleWindow(Window * window){
 		APP_LOG(APP_LOG_LEVEL_ERROR, "Didn't find Pebble window to remove AutoPebble Window!");
 	}
 }
+/* Snapshot the actual MenuLayer selection before the matching list is removed. */
+MenuIndex getListPositionForScreen(int id) {
+	initPebbleWindows();
+	AutoPebbleWindows *windows = autoPebbleWindows;
+	while (windows && windows->window) {
+		AutoPebbleWindow *window = windows->window;
+		if (window->id == id && window->type == PEBBLE_SCREEN_TYPE_LIST) {
+			AutoPebbleList *list = (AutoPebbleList *)getAutoPebbleItem(window);
+			if (list && list->size && list->menuLayer) {
+				return menu_layer_get_selected_index(list->menuLayer);
+			}
+		}
+		windows = windows->previous;
+	}
+	return (MenuIndex){ .section = 0, .row = 0 };
+}
 void removePebbleWindow(int id){
 	if(id){
 		initPebbleWindows();
