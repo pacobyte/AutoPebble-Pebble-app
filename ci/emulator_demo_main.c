@@ -105,7 +105,7 @@ static void demo_inbox(bool start, bool end, int32_t id) {
     dict_write_uint8(&writer, PEBBLE_COMMAND_END, 1);
   }
   uint32_t size = dict_write_end(&writer);
-  dict_read_begin(&reader, bytes, size);
+  dict_read_begin_from_buffer(&reader, bytes, size);
   in_received_handler(&reader, NULL);
 }
 
@@ -139,14 +139,14 @@ static void demo_lifecycle(void *context) {
   dict_write_begin(&writer, bytes, sizeof(bytes));
   dict_write_cstring(&writer, PEBBLE_PHONE_COMMAND, "CI_BACK_ACK");
   uint32_t size = dict_write_end(&writer);
-  dict_read_begin(&reader, bytes, size);
+  dict_read_begin_from_buffer(&reader, bytes, size);
   out_sent_handler(&reader, NULL);
   ok = ok && window_stack_get_top_window() == newer->window &&
        takePendingBackWindow() == NULL;
 
   /* Failure clears a pending Back without popping the target. */
   setPendingBackWindow(newer->window);
-  dict_read_begin(&reader, bytes, size);
+  dict_read_begin_from_buffer(&reader, bytes, size);
   out_failed_handler(&reader, APP_MSG_SEND_TIMEOUT, NULL);
   ok = ok && takePendingBackWindow() == NULL &&
        window_stack_get_top_window() == newer->window;
