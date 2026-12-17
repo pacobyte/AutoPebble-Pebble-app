@@ -57,6 +57,8 @@ AutoPebbleWindow* getCurrentAutoPebbleWindow();
 void replacePebbleWindowInWindows(AutoPebbleWindows * windows, AutoPebbleWindow* newWindow);
 void removeAutoPebbleWindow(Window * window);
 void removePebbleWindow(int id);
+MenuIndex getListPositionForScreen(int id);
+MenuIndex getLastListPosition(void);
 AutoPebbleWindow * replaceWithAutoPebbleWindowFromType(Window * windowPebble, int type, void*  item, int id,bool bringToTop);
 void * getAutoPebbleItem(AutoPebbleWindow* window);
 void* getCurrentAutoPebbleItem();
@@ -79,6 +81,7 @@ typedef struct AutoPebbleList{
 	char * commandPrefix;
 	char * longCommandPrefix;
 	bool keepPosition;
+	MenuIndex restoreIndex;
 	MenuLayer * menuLayer;
 }AutoPebbleList;
 AutoPebbleList * newPebbleList();
