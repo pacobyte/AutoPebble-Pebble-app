@@ -231,41 +231,29 @@ void quickscreen_down_click_handler(ClickRecognizerRef recognizer, void *context
 
 	doSelectOptionAnimation(quickScreen->textLayerBottom);
 }
-void quickscreen_back_click_handler(ClickRecognizerRef recognizer, void *context) {
-	AutoPebbleWindow * window = getCurrentAutoPebbleWindow();
-	AutoPebbleQuickScreen * quickScreen = getAutoPebbleQuickScreen(window);
-	char * prefix = quickScreen->commandPrefix;
-	char * action = window->actionBack;
-	if(window->noPrefixIfCommand){
-		logString("no prefix");
-		if(contains(action, "=:=")){
-			prefix = NULL;
-		}
-	}
-	bool sent = sendActionWithPrefixToPhone(prefix,action);
-	if(!sent){
+static void quickscreen_back(bool multi) {
+	AutoPebbleWindow *window = getCurrentAutoPebbleWindow();
+	if (!window || window->type != PEBBLE_SCREEN_TYPE_QUICK_SCREEN) return;
+	AutoPebbleQuickScreen *quickScreen = getAutoPebbleQuickScreen(window);
+	char *prefix = multi ? quickScreen->multiCommandPrefix : quickScreen->commandPrefix;
+	char *action = multi ? window->multiActionBack : window->actionBack;
+	bool goBack = multi ? window->doBackOnLongBackCommand : window->doBackOnBackCommand;
+	if (!action || !action[0]) {
 		window_stack_pop(true);
-	}else{
-		setShouldPopWindowAfterCommand(window->doBackOnBackCommand);
+		return;
 	}
+	if (window->noPrefixIfCommand && contains(action, "=:=")) prefix = NULL;
+	if (sendActionWithPrefixToPhone(prefix, action) && goBack) {
+		setPendingBackWindow(window->window);
+	}
+	/* A busy/failed send must not overwrite a pending ACK or pop an
+	 * unrelated window. The next Back gesture remains available. */
+}
+void quickscreen_back_click_handler(ClickRecognizerRef recognizer, void *context) {
+	quickscreen_back(false);
 }
 void quickscreen_back_multi_click_handler(ClickRecognizerRef recognizer, void *context) {
-	AutoPebbleWindow * window = getCurrentAutoPebbleWindow();
-	AutoPebbleQuickScreen * quickScreen = getAutoPebbleQuickScreen(window);
-	char * prefix = quickScreen->multiCommandPrefix;
-	char * action = window->multiActionBack;
-	if(window->noPrefixIfCommand){
-		logString("no prefix");
-		if(contains(action, "=:=")){
-			prefix = NULL;
-		}
-	}
-	bool sent = sendActionWithPrefixToPhone(prefix,action);
-	if(!sent){
-		window_stack_pop(true);
-	}else{
-		setShouldPopWindowAfterCommand(window->doBackOnLongBackCommand);
-	}
+	quickscreen_back(true);
 }
 void config_quickscreen_click_provider(Window *window) {
 	window_single_click_subscribe(BUTTON_ID_UP, quickscreen_up_click_handler);
