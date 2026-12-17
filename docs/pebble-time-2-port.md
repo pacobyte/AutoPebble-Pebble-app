@@ -2,6 +2,11 @@
 
 **Reviewed 2026-12-15; documentation only.** Hardware-validated production source on `pebble-time-2`; inherited default branch remains separate. No additional physical testing absent relevant code changes or new hardware issues. Exact installed PBW unconfirmed.
 
+## Active communication hardening — Dec 17
+
+- Isolated [candidate branch](https://github.com/pacobyte/AutoPebble-Pebble-app/tree/pt2-communication-hardening), tested commit `5772a879e29ac0b054b5136ed787a91ad1191bff`: [CI #100](https://github.com/pacobyte/AutoPebble-Pebble-app/actions/runs/50078370745) passed production compilation, existing Emery/Chalk gates and synthetic multipart receive interruption, orphan rejection, subsequent receive, delayed Back ACK and injected failure handling. Earlier CI failures were SDK/CLI mismatch and compilation errors, corrected on the candidate branch only.
+- Inherited lifecycle and AppMessage weaknesses addressed; actual field timeout cause remains unconfirmed. Synthetic tests do not exercise live phone/Bluetooth transport. No device validation or promotion; candidate PBW upload intentionally skipped pending licensing/distribution decision. Next: review candidate edge cases, arrange permitted test build and consolidated hardware acceptance. Keep existing Tasker behavior and validated executable baseline.
+
 ## Validated baseline and recovery
 
 - Hardware candidate: [CI run #80](https://github.com/pacobyte/AutoPebble-Pebble-app/actions/runs/33033381156), commit `1d3d13fcee71f5e1d4d207384ffd47fa7b7a9648`. PT2 install/launch, List navigation/rendering, Quick geometry, Up single / Select long / Down double-click (each exactly once, no unintended actions), Text rendering/scroll, watch-to-Tasker routing all passed. Sleep tracking handoff/no overlay separately accepted.
