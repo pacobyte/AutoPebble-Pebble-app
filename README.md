@@ -2,12 +2,13 @@
 
 ## Project dashboard
 
-Reviewed 2026-12-15 (documentation only; no new hardware tests).
+Reviewed 2026-12-17 (communication candidate CI passed; no new hardware tests).
 
 | Work | Status / next step |
 | --- | --- |
 | Pebble Time 2 / Emery port | Hardware-validated production source on [pebble-time-2](https://github.com/pacobyte/AutoPebble-Pebble-app/tree/pebble-time-2). Read the [concise port handoff](https://github.com/pacobyte/AutoPebble-Pebble-app/blob/pebble-time-2/docs/pebble-time-2-port.md); load the [renderer/CI reference](https://github.com/pacobyte/AutoPebble-Pebble-app/blob/pebble-time-2/docs/pt2-technical-reference.md) only for relevant implementation work. No repeat physical testing required absent a relevant code change or new issue. |
 | Production PBW | Post-promotion CI run [#83](https://github.com/pacobyte/AutoPebble-Pebble-app/actions/runs/33205542980) passed; the recorded artifact is no longer listed for download. No GitHub release exists here. Rebuild from the documented validated source if recovery is needed; verify build provenance and licensing before distribution. |
+| Communication hardening | Isolated [candidate](https://github.com/pacobyte/AutoPebble-Pebble-app/tree/pt2-communication-hardening); [CI #100](https://github.com/pacobyte/AutoPebble-Pebble-app/actions/runs/50078370745) passed compilation and synthetic lifecycle plus existing emulator gates. Live transport/device acceptance and permitted PBW distribution pending; no promotion. See port handoff. |
 | Typography | [Issue #8](https://github.com/pacobyte/AutoPebble-Pebble-app/issues/8): standalone [Font Lab](https://github.com/pacobyte/AutoPebble-Pebble-app/tree/pt2-font-lab/experiments/pt2-font-lab) tested on PT2; Source Sans 3 preferred, integration deferred. Keep Raster Gothic and existing Tasker font choices. Anti-aliased rendering research remains open. |
 | Future enhancements | [Open issues](https://github.com/pacobyte/AutoPebble-Pebble-app/issues): touchscreen, optional sound, ActionBar icons and polish. Not blockers for the validated port. |
 
