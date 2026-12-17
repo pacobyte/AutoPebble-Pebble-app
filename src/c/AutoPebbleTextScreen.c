@@ -79,24 +79,24 @@ void textscreen_middle_click_handler(ClickRecognizerRef recognizer, void *contex
 	sendCommandActionToPhone(getCurrentAutoPebbleTextScreen()->actionMiddle);
 }
 
-void textscreen_back_multi_click_handler(ClickRecognizerRef recognizer, void *context) {
-	AutoPebbleWindow * window = getCurrentAutoPebbleWindow();
-	bool sent = sendCommandActionToPhone(window->multiActionBack);
-	if(!sent){
+static void textscreen_back(bool multi) {
+	AutoPebbleWindow *window = getCurrentAutoPebbleWindow();
+	if (!window || window->type != PEBBLE_SCREEN_TYPE_TEXT_SCREEN) return;
+	char *action = multi ? window->multiActionBack : window->actionBack;
+	bool goBack = multi ? window->doBackOnLongBackCommand : window->doBackOnBackCommand;
+	if (!action || !action[0]) {
 		window_stack_pop(true);
-	}else{
-		setShouldPopWindowAfterCommand(window->doBackOnLongBackCommand);
+		return;
+	}
+	if (sendCommandActionToPhone(action) && goBack) {
+		setPendingBackWindow(window->window);
 	}
 }
-
+void textscreen_back_multi_click_handler(ClickRecognizerRef recognizer, void *context) {
+	textscreen_back(true);
+}
 void textscreen_back_click_handler(ClickRecognizerRef recognizer, void *context) {
-	AutoPebbleWindow * window = getCurrentAutoPebbleWindow();
-	bool sent = sendCommandActionToPhone(window->actionBack);
-	if(!sent){
-		window_stack_pop(true);
-	}else{
-		setShouldPopWindowAfterCommand(window->doBackOnBackCommand);
-	}
+	textscreen_back(false);
 }
 
 void config_textscreen_click_provider(void *context) {
