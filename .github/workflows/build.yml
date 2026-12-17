@@ -27,7 +27,7 @@ jobs:
             libsdl2-2.0-0 libglib2.0-0 libpixman-1-0 zlib1g \
             xvfb xdotool
           python -m pip install --upgrade pip
-          python -m pip install pebble-tool==5.0.39
+          python -m pip install pebble-tool==5.1.0
 
       - name: Install latest Pebble SDK
         run: pebble sdk install latest
