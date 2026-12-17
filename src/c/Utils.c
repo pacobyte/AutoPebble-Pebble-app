@@ -150,25 +150,45 @@ char** setItemInArray(char** arr, int sizeOfArray, int index, char * str){
 
 
 bool sendCommandToPhone(uint32_t key, const char* text){
-	
-	if(text && strlen(text) > 0){
-		DictionaryIterator *iter;
-		app_message_outbox_begin(&iter);
-		Tuplet value = TupletCString(key, text);
-		dict_write_tuplet(iter, &value);
-		app_message_outbox_send();
-		APP_LOG(APP_LOG_LEVEL_DEBUG, "Sent Command to phone: %s",text);
-		return true;
-	}else{
+	if (!text || !text[0]) return false;
+	/* The CI demo observes requested commands even without a paired phone. */
+	APP_LOG(APP_LOG_LEVEL_DEBUG, "Command requested: %s", text);
+	DictionaryIterator *iter = NULL;
+	AppMessageResult result = app_message_outbox_begin(&iter);
+	if (result != APP_MSG_OK || !iter) {
+		APP_LOG(APP_LOG_LEVEL_WARNING, "AppMessage outbox begin failed: %d", (int)result);
 		return false;
 	}
+	Tuplet value = TupletCString(key, text);
+	DictionaryResult written = dict_write_tuplet(iter, &value);
+	if (written != DICT_OK) {
+		APP_LOG(APP_LOG_LEVEL_WARNING, "AppMessage dictionary write failed: %d", (int)written);
+		return false;
+	}
+	result = app_message_outbox_send();
+	if (result != APP_MSG_OK) {
+		APP_LOG(APP_LOG_LEVEL_WARNING, "AppMessage outbox send failed: %d", (int)result);
+		return false;
+	}
+	return true;
 }
 void sendIntCommandToPhone(uint32_t key, uint32_t command){
-	DictionaryIterator *iter;
- 	app_message_outbox_begin(&iter);
+	DictionaryIterator *iter = NULL;
+	AppMessageResult result = app_message_outbox_begin(&iter);
+	if (result != APP_MSG_OK || !iter) {
+		APP_LOG(APP_LOG_LEVEL_WARNING, "AppMessage integer begin failed: %d", (int)result);
+		return;
+	}
 	Tuplet value = TupletInteger(key, (uint8_t)command);
- 	dict_write_tuplet(iter, &value);
-	app_message_outbox_send();
+	DictionaryResult written = dict_write_tuplet(iter, &value);
+	if (written != DICT_OK) {
+		APP_LOG(APP_LOG_LEVEL_WARNING, "AppMessage integer write failed: %d", (int)written);
+		return;
+	}
+	result = app_message_outbox_send();
+	if (result != APP_MSG_OK) {
+		APP_LOG(APP_LOG_LEVEL_WARNING, "AppMessage integer send failed: %d", (int)result);
+	}
 }
 bool sendCommandActionToPhone(const char* text){
 	return sendCommandToPhone(PEBBLE_PHONE_COMMAND, text);
@@ -194,10 +214,16 @@ bool sendActionWithPrefixToPhone(const char* prefix, const char* text){
 	}
 	return result;
 }
-bool shouldPopWindowAfterCommand = false;
-bool getShouldPopWindowAfterCommand(){
-	return shouldPopWindowAfterCommand;
+/* One SDK outbox message may be outstanding. Only a successfully queued
+ * Back command sets this pointer; destruction invalidates it before free. */
+static Window *pendingBackWindow = NULL;
+void setPendingBackWindow(Window *window) { pendingBackWindow = window; }
+Window *takePendingBackWindow(void) {
+	Window *window = pendingBackWindow;
+	pendingBackWindow = NULL;
+	return window;
 }
-void setShouldPopWindowAfterCommand(bool should){
-	shouldPopWindowAfterCommand = should;
+void clearPendingBackWindow(void) { pendingBackWindow = NULL; }
+void invalidatePendingBackWindow(Window *window) {
+	if (pendingBackWindow == window) pendingBackWindow = NULL;
 }
