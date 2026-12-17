@@ -131,9 +131,18 @@ static void demo_lifecycle(void *context) {
          strcmp(list->labels[1], "Second row") == 0;
   } else ok = false;
 
-  /* An old deferred Back ACK must not pop a newly stacked window. */
-  setPendingBackWindow(window_stack_get_top_window());
-  AutoPebbleWindow *newer = initQuickScreen();
+  /* Exercise the actual Audio navigation ordering: an explicit Back
+   * from a Quick Screen sends a refreshed parent List with the same ID.
+   * If the List arrives before the ACK, remove only the old Quick Screen. */
+  AutoPebbleWindow *origin = initQuickScreen();
+  setPendingBackWindow(origin->window);
+  int beforeRefresh = getWindowsCount();
+  demo_inbox(true, false, 81002);
+  demo_inbox(false, true, 0);
+  AutoPebbleWindow *refreshed = getCurrentAutoPebbleWindow();
+  ok = ok && refreshed && refreshed->id == 81002 &&
+       getWindowsCount() == beforeRefresh;
+
   uint8_t bytes[64];
   DictionaryIterator writer, reader;
   dict_write_begin(&writer, bytes, sizeof(bytes));
@@ -141,15 +150,35 @@ static void demo_lifecycle(void *context) {
   uint32_t size = dict_write_end(&writer);
   dict_read_begin_from_buffer(&reader, bytes, size);
   out_sent_handler(&reader, NULL);
-  ok = ok && window_stack_get_top_window() == newer->window &&
+  ok = ok && getCurrentAutoPebbleWindow() == refreshed &&
+       getWindowsCount() == beforeRefresh - 1 &&
        takePendingBackWindow() == NULL;
 
   /* Failure clears a pending Back without popping the target. */
+  AutoPebbleWindow *newer = initQuickScreen();
   setPendingBackWindow(newer->window);
   dict_read_begin_from_buffer(&reader, bytes, size);
   out_failed_handler(&reader, APP_MSG_SEND_TIMEOUT, NULL);
   ok = ok && takePendingBackWindow() == NULL &&
        window_stack_get_top_window() == newer->window;
+
+  /* ACK before a parent refresh removes the originating top window. */
+  setPendingBackWindow(newer->window);
+  dict_read_begin_from_buffer(&reader, bytes, size);
+  out_sent_handler(&reader, NULL);
+  ok = ok && getCurrentAutoPebbleWindow() == refreshed &&
+       getWindowsCount() == beforeRefresh - 1 &&
+       takePendingBackWindow() == NULL;
+
+  /* A user-closed origin invalidates its pending ACK. */
+  AutoPebbleWindow *closed = initQuickScreen();
+  setPendingBackWindow(closed->window);
+  window_stack_pop(false);
+  dict_read_begin_from_buffer(&reader, bytes, size);
+  out_sent_handler(&reader, NULL);
+  ok = ok && getCurrentAutoPebbleWindow() == refreshed &&
+       getWindowsCount() == beforeRefresh - 1 &&
+       takePendingBackWindow() == NULL;
 
   /* A discarded incoming packet must not leave an assembly target active. */
   demo_inbox(true, false, 81003);
