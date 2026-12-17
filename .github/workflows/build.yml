@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - pebble-time-2
+      - pt2-communication-hardening
   pull_request:
 
 jobs:
@@ -168,6 +169,10 @@ jobs:
             pebble screenshot --emulator emery --no-open emery-list-screen.png
           fi
 
+          echo '--- interrupt real multipart receive; check ACK lifecycle and recovery ---'
+          if ! wait_for_marker 'CI_LIFECYCLE_PASS' 65; then failures=$((failures + 1)); fi
+          if grep -q 'CI_LIFECYCLE_FAIL' emery-interaction.log; then failures=$((failures + 1)); fi
+
           echo "NOTE: multi-click is intentionally deferred to the physical PT2 test because identical xdotool double-click injection failed through AutoPebble's inherited direct Window provider and the ActionBar provider."
 
           if [ -f /tmp/pebble-logs.pid ]; then
@@ -246,7 +251,7 @@ jobs:
           echo 'Chalk remained on the non-ActionBar round Quick Screen path.'
 
       - name: Upload production PBW artifact
-        if: always()
+        if: always() && github.ref != 'refs/heads/pt2-communication-hardening'
         uses: actions/upload-artifact@v4
         with:
           name: autopebble-pbw
