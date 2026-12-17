@@ -85,6 +85,84 @@ static void demo_show_list_screen(void *context) {
   APP_LOG(APP_LOG_LEVEL_INFO, "CI_LIST_SCREEN_READY");
 }
 
+/* Invoke the production inbox handler with separate real dictionaries.
+ * The keeper prevents the test from exiting the emulator app when a partial
+ * screen is removed. This is a deterministic lifecycle test, not a radio test. */
+static void demo_inbox(bool start, bool end, int32_t id) {
+  uint8_t bytes[256];
+  DictionaryIterator writer, reader;
+  dict_write_begin(&writer, bytes, sizeof(bytes));
+  if (start) {
+    dict_write_int16(&writer, PEBBLE_SCREEN_TYPE, PEBBLE_SCREEN_TYPE_LIST);
+    dict_write_int32(&writer, PEBBLE_SCREEN_ID, id);
+    dict_write_cstring(&writer, PEBBLE_COMMAND_HEADER, "Lifecycle test");
+    dict_write_cstring(&writer, 0, "First row");
+  } else {
+    dict_write_cstring(&writer, 1, "Second row");
+  }
+  if (end) {
+    dict_write_int16(&writer, PEBBLE_COMMAND_SIZE, 2);
+    dict_write_uint8(&writer, PEBBLE_COMMAND_END, 1);
+  }
+  uint32_t size = dict_write_end(&writer);
+  dict_read_begin(&reader, bytes, size);
+  in_received_handler(&reader, NULL);
+}
+
+static void demo_lifecycle(void *context) {
+  firstWindow = false;
+  demo_inbox(true, false, 81001);
+  bool ok = receivingCommand && autoPebbleWindow &&
+            autoPebbleWindow->id == 81001;
+  if (!ok) goto done;
+  window_stack_pop(false);
+  Window *previous = window_stack_get_top_window();
+  ok = !receivingCommand && !autoPebbleWindow;
+  demo_inbox(false, true, 0);
+  ok = ok && !receivingCommand && window_stack_get_top_window() == previous;
+  demo_inbox(true, false, 81002);
+  ok = ok && receivingCommand && autoPebbleWindow && autoPebbleWindow->id == 81002;
+  demo_inbox(false, true, 0);
+  AutoPebbleWindow *current = getCurrentAutoPebbleWindow();
+  ok = ok && !receivingCommand && !autoPebbleWindow && current && current->id == 81002;
+  if (current && current->type == PEBBLE_SCREEN_TYPE_LIST) {
+    AutoPebbleList *list = (AutoPebbleList *)getAutoPebbleItem(current);
+    ok = ok && list->size == 2 && list->labels[1] &&
+         strcmp(list->labels[1], "Second row") == 0;
+  } else ok = false;
+
+  /* An old deferred Back ACK must not pop a newly stacked window. */
+  setPendingBackWindow(window_stack_get_top_window());
+  AutoPebbleWindow *newer = initQuickScreen();
+  uint8_t bytes[64];
+  DictionaryIterator writer, reader;
+  dict_write_begin(&writer, bytes, sizeof(bytes));
+  dict_write_cstring(&writer, PEBBLE_PHONE_COMMAND, "CI_BACK_ACK");
+  uint32_t size = dict_write_end(&writer);
+  dict_read_begin(&reader, bytes, size);
+  out_sent_handler(&reader, NULL);
+  ok = ok && window_stack_get_top_window() == newer->window &&
+       takePendingBackWindow() == NULL;
+
+  /* Failure clears a pending Back without popping the target. */
+  setPendingBackWindow(newer->window);
+  dict_read_begin(&reader, bytes, size);
+  out_failed_handler(&reader, APP_MSG_SEND_TIMEOUT, NULL);
+  ok = ok && takePendingBackWindow() == NULL &&
+       window_stack_get_top_window() == newer->window;
+
+  /* A discarded incoming packet must not leave an assembly target active. */
+  demo_inbox(true, false, 81003);
+  in_dropped_handler(APP_MSG_BUFFER_OVERFLOW, NULL);
+  Window *dropped = window_stack_get_top_window();
+  demo_inbox(false, true, 0);
+  ok = ok && !receivingCommand && !autoPebbleWindow &&
+       window_stack_get_top_window() == dropped;
+done:
+  if (ok) APP_LOG(APP_LOG_LEVEL_INFO, "CI_LIFECYCLE_PASS");
+  else APP_LOG(APP_LOG_LEVEL_ERROR, "CI_LIFECYCLE_FAIL");
+}
+
 int main(void) {
   Window *keeper = window_create();
   window_stack_push(keeper, false);
@@ -102,6 +180,7 @@ int main(void) {
   app_timer_register(32000, demo_show_media_volume_quick, NULL);
   app_timer_register(42000, demo_show_text_screen, NULL);
   app_timer_register(52000, demo_show_list_screen, NULL);
+  app_timer_register(57000, demo_lifecycle, NULL);
 
   app_event_loop();
   window_destroy(keeper);
