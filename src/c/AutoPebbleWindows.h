@@ -36,6 +36,7 @@ typedef struct AutoPebbleWindow{
 } AutoPebbleWindow;
 AutoPebbleWindow * newPebbleWindow();
 void freePebbleWindow(AutoPebbleWindow * window);
+void invalidateIncomingWindow(AutoPebbleWindow *window);
 
 
 typedef struct AutoPebbleWindows{
