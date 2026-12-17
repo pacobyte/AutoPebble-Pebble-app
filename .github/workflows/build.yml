@@ -172,6 +172,8 @@ jobs:
           echo '--- interrupt real multipart receive; check ACK lifecycle and recovery ---'
           if ! wait_for_marker 'CI_LIFECYCLE_PASS' 65; then failures=$((failures + 1)); fi
           if grep -q 'CI_LIFECYCLE_FAIL' emery-interaction.log; then failures=$((failures + 1)); fi
+          if ! wait_for_marker 'CI_SELECTION_PASS' 65; then failures=$((failures + 1)); fi
+          if grep -q 'CI_SELECTION_FAIL' emery-interaction.log; then failures=$((failures + 1)); fi
 
           echo "NOTE: multi-click is intentionally deferred to the physical PT2 test because identical xdotool double-click injection failed through AutoPebble's inherited direct Window provider and the ActionBar provider."
 
